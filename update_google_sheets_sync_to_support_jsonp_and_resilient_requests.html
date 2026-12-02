@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Boodschappenlijst - Google Sheets</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.2s ease-out',
+                        'slide-up': 'slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(100%)' },
+                            '100%': { transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        * { -webkit-tap-highlight-color: transparent; }
+        body { min-height: 100dvh; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900">
+
+    <!-- Hoofdcontainer -->
+    <div id="app" class="max-w-lg mx-auto min-h-[100dvh] bg-slate-50 shadow-xl relative flex flex-col overflow-x-hidden">
+
+        <!-- ==========================================
+             VIEW 1: LANDINGSPAGINA (ALLE WINKELS)
+             ========================================== -->
+        <div id="home-view" class="flex-1 flex flex-col animate-fade-in">
+            <!-- Header -->
+            <header class="bg-white px-5 pt-5 pb-4 rounded-b-3xl shadow-sm border-b border-slate-100 sticky top-0 z-20">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2.5">
+                            <span class="bg-emerald-600 text-white p-2 rounded-2xl shadow-sm shrink-0">
+                                <i data-lucide="sheet" class="w-6 h-6"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 leading-none">Boodschappen</h1>
+                                <!-- Google Sheets Statuspil -->
+                                <div id="sync-status-badge" class="inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full max-w-full">
+                                    <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                                    <span id="sync-status-text" class="truncate">Offline / Nog niet gekoppeld</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p id="total-summary" class="text-sm text-slate-500 mt-2.5 font-medium">Kies een winkel voor je boodschappen</p>
+                    </div>
+
+                    <!-- Actieknoppen rechtsboven: Verversen, Samen Delen & Google Sheets Instellingen -->
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="manualRefresh()" id="refresh-btn" title="Lijstjes verversen" aria-label="Verversen" class="p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-2xl transition-all flex flex-col items-center justify-center">
+                            <i data-lucide="refresh-cw" id="refresh-icon" class="w-5 h-5 text-slate-700"></i>
+                            <span class="text-[10px] font-bold text-slate-700 mt-0.5">Ververs</span>
+                        </button>
+                        <button onclick="openShareModal()" aria-label="Samen Delen" class="p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-2xl transition-all flex flex-col items-center justify-center">
+                            <i data-lucide="share-2" class="w-5 h-5 text-blue-600"></i>
+                            <span class="text-[10px] font-bold text-slate-700 mt-0.5">Delen</span>
+                        </button>
+                        <button onclick="openSetupModal()" aria-label="Google Sheets Koppelen" class="p-3 bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-800 border border-emerald-200 rounded-2xl transition-all flex flex-col items-center justify-center">
+                            <i data-lucide="settings" class="w-5 h-5 text-emerald-600"></i>
+                            <span class="text-[10px] font-bold text-emerald-800 mt-0.5">Sheets</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Banner wanneer Google Sheets nog niet gekoppeld is -->
+                <div id="setup-prompt-banner" class="mt-3.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-center justify-between gap-3">
+                    <div class="text-xs leading-relaxed">
+                        <span class="font-extrabold block text-emerald-900">Nog niet gekoppeld met Google Sheets</span>
+                        <span class="text-emerald-800">Koppel jouw spreadsheet om op al je telefoons samen te synchroniseren.</span>
+                    </div>
+                    <button onclick="openSetupModal()" class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs shrink-0 transition-all">
+                        Koppel nu
+                    </button>
+                </div>
+            </header>
+
+            <!-- Winkel Tegels Grid -->
+            <main class="flex-1 p-5 pb-24">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Mijn Winkels (1 tabblad per winkel)</h2>
+                    <button id="toggle-edit-stores" onclick="toggleEditStoresMode()" class="text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-xl bg-blue-50 active:scale-95 transition-all">
+                        Winkels beheren
+                    </button>
+                </div>
+
+                <!-- Grid met winkels -->
+                <div id="stores-grid" class="grid grid-cols-2 gap-3.5">
+                    <!-- Dynamisch gevuld met de 5 standaardwinkels + eigen winkels -->
+                </div>
+
+                <!-- Nieuwe Winkel Toevoegen Knop -->
+                <button onclick="openStoreModal()" class="mt-4 w-full py-4 px-5 bg-white border-2 border-dashed border-slate-300 hover:border-emerald-400 hover:bg-emerald-50/40 active:scale-[0.98] rounded-3xl flex items-center justify-center gap-3 text-slate-700 font-bold transition-all shadow-xs group">
+                    <div class="w-10 h-10 rounded-2xl bg-slate-100 group-hover:bg-emerald-100 group-hover:text-emerald-600 flex items-center justify-center transition-colors">
+                        <i data-lucide="plus" class="w-6 h-6"></i>
+                    </div>
+                    <span>Nieuwe winkel (+ tabblad)</span>
+                </button>
+            </main>
+        </div>
+
+        <!-- ==========================================
+             VIEW 2: WINKELSCHERM (BOODSCHAPPENLIJST)
+             ========================================== -->
+        <div id="store-view" class="hidden flex-1 flex-col min-h-[100dvh] bg-slate-50">
+            <!-- Gekleurde Winkel Header -->
+            <header id="store-header" class="text-white px-4 pt-5 pb-6 rounded-b-3xl shadow-md sticky top-0 z-20 transition-colors duration-300">
+                <div class="flex items-center justify-between gap-2">
+                    <button onclick="navigateHome()" class="p-3 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl backdrop-blur-xs transition-all flex items-center gap-1.5 font-bold text-sm">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                        <span>Alle winkels</span>
+                    </button>
+                    
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="manualRefresh()" title="Verversen" class="p-3 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl backdrop-blur-xs transition-all">
+                            <i data-lucide="refresh-cw" id="store-refresh-icon" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="shareStoreList()" class="p-3 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl backdrop-blur-xs transition-all flex items-center gap-1.5 text-sm font-bold">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                            <span>Kopieer voor WhatsApp</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-4 px-1 flex items-center justify-between">
+                    <div class="flex items-center gap-3.5">
+                        <div id="store-header-icon" class="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl font-extrabold shadow-inner">
+                        </div>
+                        <div>
+                            <h1 id="store-header-title" class="text-2xl font-extrabold tracking-tight">Winkelnaam</h1>
+                            <p id="store-header-subtitle" class="text-white/90 text-sm font-medium">0 boodschappen te halen</p>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Snel Toevoegen Formulier -->
+            <div class="px-4 -mt-4 z-30">
+                <form id="add-item-form" onsubmit="handleAddItem(event)" class="bg-white p-2.5 rounded-3xl shadow-lg border border-slate-100 flex flex-col gap-2">
+                    <div class="flex items-center gap-2">
+                        <input 
+                            type="text" 
+                            id="item-name-input" 
+                            placeholder="Wat heb je nodig? (bijv. Melk)" 
+                            autocomplete="off"
+                            required
+                            class="flex-1 pl-3.5 pr-2 py-3 text-base font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none"
+                        >
+                        <!-- Aantal / Notitie Toggle -->
+                        <button type="button" onclick="toggleExtraInputs()" id="extra-toggle-btn" title="Aantal of opmerking toevoegen" class="p-3 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-2xl transition-colors">
+                            <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                        </button>
+                        <!-- Toevoegen Knop -->
+                        <button type="submit" id="add-item-submit-btn" class="p-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-2xl shadow-md transition-all flex items-center justify-center">
+                            <i data-lucide="plus" class="w-6 h-6"></i>
+                        </button>
+                    </div>
+
+                    <!-- Optioneel Aantal & Opmerking veld -->
+                    <div id="extra-inputs" class="hidden grid grid-cols-2 gap-2 px-2 pb-1.5 pt-1 border-t border-slate-100 animate-fade-in">
+                        <div class="flex items-center bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/60">
+                            <i data-lucide="hash" class="w-4 h-4 text-slate-400 mr-2 shrink-0"></i>
+                            <input type="text" id="item-qty-input" placeholder="Aantal (bijv. 2 pakken)" class="w-full bg-transparent text-sm focus:outline-none text-slate-700">
+                        </div>
+                        <div class="flex items-center bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/60">
+                            <i data-lucide="sticky-note" class="w-4 h-4 text-slate-400 mr-2 shrink-0"></i>
+                            <input type="text" id="item-note-input" placeholder="Opmerking (optioneel)" class="w-full bg-transparent text-sm focus:outline-none text-slate-700">
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Boodschappen Lijst Sectie -->
+            <main class="flex-1 px-4 pt-5 pb-24 space-y-6">
+                
+                <!-- Nog te halen -->
+                <div>
+                    <div class="flex items-center justify-between mb-3 px-1">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Nog te halen</h2>
+                        <span id="todo-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">0</span>
+                    </div>
+                    
+                    <div id="todo-list" class="space-y-2.5">
+                        <!-- Dynamische items -->
+                    </div>
+
+                    <!-- Lege staat -->
+                    <div id="empty-todo-state" class="hidden py-10 px-6 text-center bg-white rounded-3xl border border-slate-100 shadow-xs">
+                        <div class="w-14 h-14 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="check-circle-2" class="w-7 h-7"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">Alles is binnen!</h3>
+                        <p class="text-sm text-slate-500 mt-1">Geen openstaande boodschappen meer voor deze winkel.</p>
+                    </div>
+                </div>
+
+                <!-- Afgevinkt / In winkelwagen -->
+                <div id="completed-section" class="hidden pt-2">
+                    <div class="flex items-center justify-between mb-3 px-1 gap-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+                            In winkelwagen (<span id="completed-count">0</span>)
+                        </h2>
+                        <button onclick="clearCompletedItems()" class="text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 active:scale-95 px-3 py-2 rounded-xl transition-all flex items-center gap-1.5">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            Afgevinkte items wissen
+                        </button>
+                    </div>
+
+                    <div id="completed-list" class="space-y-2 opacity-80">
+                        <!-- Dynamische afgevinkte items -->
+                    </div>
+                </div>
+
+            </main>
+        </div>
+
+        <!-- ==========================================
+             MODAL 1: GOOGLE SHEETS KOPPELEN WIZARD
+             ========================================== -->
+        <div id="setup-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92dvh] overflow-y-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                            <i data-lucide="sheet" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="text-xl font-extrabold text-slate-900">Google Sheets Koppelen</h3>
+                    </div>
+                    <button onclick="closeSetupModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <p class="text-xs text-slate-600 leading-relaxed mb-4">
+                    Jouw boodschappen worden opgeslagen in je eigen <strong>Google Spreadsheet</strong> met voor elke winkel automatisch een eigen tabblad (<em>Albert Heijn, Vomar, Dirk, Action, Kruidvat</em>).
+                </p>
+
+                <!-- Stap 1: Apps Script kopiëren -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700">Stap 1: Script in Google Sheets zetten</span>
+                        <button type="button" onclick="copyAppsScriptCode()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-all">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>Kopieer Apps Script code</span>
+                        </button>
+                    </div>
+                    <ol class="text-xs text-slate-600 space-y-1.5 list-decimal pl-4 leading-relaxed">
+                        <li>Open een nieuwe spreadsheet op <strong>sheets.new</strong>.</li>
+                        <li>Klik bovenin op <strong>Extensies → Apps Script</strong>.</li>
+                        <li>Verwijder alle bestaande tekst, plak de gekopieerde code en klik op <strong>Opslaan</strong> (diskette-icoon).</li>
+                        <li>Klik rechtsboven op <strong>Implementeren → Nieuwe implementatie</strong>.</li>
+                        <li>Kies bij type voor <strong>Web-app</strong>, zet <em>Wie heeft toegang</em> op <strong>Iedereen</strong> en klik op <strong>Implementeren</strong>.</li>
+                    </ol>
+                </div>
+
+                <!-- Stap 2: Web App URL plakken -->
+                <form onsubmit="handleSaveApiUrl(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 block">Stap 2: Plak de Web-app URL</span>
+                    <input 
+                        type="url" 
+                        id="sheets-url-input" 
+                        placeholder="https://script.google.com/macros/s/.../exec" 
+                        required
+                        class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none"
+                    >
+                    <div id="setup-test-feedback" class="hidden text-xs font-semibold p-2.5 rounded-xl"></div>
+                    <div class="flex gap-2">
+                        <button type="submit" id="test-save-btn" class="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5">
+                            <i data-lucide="check-circle" class="w-4 h-4"></i>
+                            <span>Test & Opslaan</span>
+                        </button>
+                        <button type="button" onclick="disconnectGoogleSheets()" class="py-3 px-3.5 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 font-bold text-xs rounded-xl transition-all">
+                            Ontkoppelen
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Stap 3: Deellink voor partner -->
+                <div id="share-link-box" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex items-center gap-2 text-blue-950 font-bold text-xs">
+                        <i data-lucide="smartphone" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                        <span>Stap 3: Stuur deze directe link naar je partner</span>
+                    </div>
+                    <p class="text-[11px] text-blue-800 leading-relaxed">
+                        Als je partner deze link opent op zijn/haar telefoon, wordt jouw Google Sheet automatisch gekoppeld!
+                    </p>
+                    <button type="button" onclick="copyShareableAppLink()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 transition-all">
+                        <i data-lucide="link" class="w-4 h-4"></i>
+                        <span>Kopieer deellink voor WhatsApp</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             MODAL 2: WINKEL TOEVOEGEN
+             ========================================== -->
+        <div id="store-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up">
+                <div class="flex items-center justify-between mb-5">
+                    <h3 class="text-xl font-extrabold text-slate-900">Nieuwe winkel toevoegen</h3>
+                    <button onclick="closeStoreModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form onsubmit="handleSaveStore(event)" class="space-y-5">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1.5">Naam van de winkel (wordt nieuw tabblad)</label>
+                        <input 
+                            type="text" 
+                            id="store-name-input" 
+                            placeholder="Bijv. Lidl, Jumbo, Etos, Bakker..." 
+                            required 
+                            maxlength="24"
+                            class="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none font-semibold text-slate-800 transition-all"
+                        >
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Kies een merkkleur</label>
+                        <div id="color-picker-grid" class="grid grid-cols-6 gap-2.5"></div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Kies een icoon</label>
+                        <div id="icon-picker-grid" class="grid grid-cols-6 gap-2.5"></div>
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold rounded-2xl shadow-lg shadow-emerald-600/20 transition-all text-base">
+                            Winkel & tabblad opslaan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             MODAL 3: PRODUCT BEWERKEN
+             ========================================== -->
+        <div id="edit-item-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up">
+                <div class="flex items-center justify-between mb-5">
+                    <h3 class="text-xl font-extrabold text-slate-900">Product bewerken</h3>
+                    <button onclick="closeEditItemModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form onsubmit="handleUpdateItem(event)" class="space-y-4">
+                    <input type="hidden" id="edit-item-id">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">Productnaam</label>
+                        <input type="text" id="edit-item-name" required class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none font-semibold text-slate-800">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">Aantal / Eenheid</label>
+                            <input type="text" id="edit-item-qty" placeholder="Bijv. 2 pakken" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-800">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">Opmerking</label>
+                            <input type="text" id="edit-item-note" placeholder="Bijv. Aanbieding" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-800">
+                        </div>
+                    </div>
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-bold rounded-2xl shadow-lg transition-all">
+                            Wijzigingen opslaan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             MODAL 4: SAMEN DELEN & WHATSAPP EXPORT
+             ========================================== -->
+        <div id="share-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92dvh] overflow-y-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-xl font-extrabold text-slate-900">Samen Delen</h3>
+                    <button onclick="closeShareModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200 mb-4 space-y-2.5">
+                    <div class="flex items-start gap-3">
+                        <div class="p-2 bg-blue-600 text-white rounded-xl shrink-0 mt-0.5">
+                            <i data-lucide="users" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="font-bold text-blue-950 text-sm">Samen op 2 telefoons</div>
+                            <p class="text-xs text-blue-800 mt-0.5 leading-relaxed">
+                                Deel jouw persoonlijke applink via WhatsApp. De app ververst elke 8 seconden automatisch!
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="copyShareableAppLink()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 transition-all">
+                        <i data-lucide="link" class="w-4 h-4"></i>
+                        <span>Kopieer automatische koppellink</span>
+                    </button>
+                </div>
+
+                <button onclick="shareAllLists()" class="w-full p-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-2xl flex items-center justify-center gap-2 font-bold text-sm shadow-md transition-all">
+                    <i data-lucide="message-circle" class="w-5 h-5"></i>
+                    <span>Alle boodschappen kopiëren voor WhatsApp</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             CUSTOM BEVESTIGINGSDIALOOG
+             ========================================== -->
+        <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center">
+                <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h4 id="confirm-title" class="text-lg font-extrabold text-slate-900">Weet je het zeker?</h4>
+                <p id="confirm-message" class="text-sm text-slate-500 mt-1.5 mb-6">Deze actie kan niet ongedaan worden gemaakt.</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="closeConfirmModal()" class="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 text-sm transition-colors">
+                        Annuleren
+                    </button>
+                    <button id="confirm-action-btn" class="py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 font-bold text-white text-sm shadow-md shadow-rose-600/20 transition-colors">
+                        Verwijderen
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             TOAST MELDING
+             ========================================== -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-4">
+            <div class="bg-slate-900 text-white px-5 py-3 rounded-full shadow-xl flex items-center gap-2.5 text-sm font-semibold whitespace-nowrap">
+                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+                <span id="toast-message">Opgeslagen!</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ==========================================
+         APPLICATIE LOGICA & GOOGLE SHEETS SYNC
+         ========================================== -->
+    <script>
+        // --- 1. STANDAARD WINKELS, KLEUREN & ICONEN ---
+        const STORAGE_KEY_API = 'nl_boodschappen_sheets_api_url';
+        const STORAGE_KEY_CACHE = 'nl_boodschappen_sheets_cache_v1';
+
+        const DEFAULT_STORES = [
+            { name: 'Albert Heijn', color: '#00ADE6', icon: 'shopping-cart', isDefault: true, items: [] },
+            { name: 'Vomar', color: '#E30613', icon: 'shopping-bag', isDefault: true, items: [] },
+            { name: 'Dirk', color: '#E2001A', icon: 'shopping-basket', isDefault: true, items: [] },
+            { name: 'Action', color: '#005CA9', icon: 'star', isDefault: true, items: [] },
+            { name: 'Kruidvat', color: '#E3001B', icon: 'heart', isDefault: true, items: [] }
+        ];
+
+        const STORE_COLORS = [
+            '#00ADE6', '#005CA9', '#2563EB', '#4F46E5', '#7C3AED', '#E3001B',
+            '#E30613', '#E2001A', '#EA580C', '#16A34A', '#0D9488', '#334155'
+        ];
+
+        const STORE_ICONS = [
+            'shopping-cart', 'shopping-bag', 'shopping-basket', 'store', 'star', 'heart',
+            'croissant', 'apple', 'beef', 'sparkles', 'gift', 'pill'
+        ];
+
+        // --- 2. KANT-EN-KLARE GOOGLE APPS SCRIPT (CODE.GS) ---
+        const APPS_SCRIPT_CODE = `// Google Apps Script voor Boodschappenlijst (1 tabblad per winkel)
+const DEFAULT_STORES = [
+  { name: 'Albert Heijn', color: '#00ADE6', icon: 'shopping-cart' },
+  { name: 'Vomar', color: '#E30613', icon: 'shopping-bag' },
+  { name: 'Dirk', color: '#E2001A', icon: 'shopping-basket' },
+  { name: 'Action', color: '#005CA9', icon: 'star' },
+  { name: 'Kruidvat', color: '#E3001B', icon: 'heart' }
+];
+
+const HEADERS = ['ID', 'Product', 'Aantal', 'Opmerking', 'Afgevinkt'];
+
+function doGet(e) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const metaSheet = ensureMetaSheet(ss);
+    const stores = getAllStoresWithItems(ss, metaSheet);
+    const payload = { status: 'ok', stores: stores };
+    const callback = e && e.parameter && e.parameter.callback ? String(e.parameter.callback) : '';
+    if (callback && /^[a-zA-Z0-9_$.]+$/.test(callback)) {
+      return ContentService.createTextOutput(callback + '(' + JSON.stringify(payload) + ')')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return jsonResponse(payload);
+  } catch (err) {
+    const errPayload = { status: 'error', message: err.toString() };
+    const callback = e && e.parameter && e.parameter.callback ? String(e.parameter.callback) : '';
+    if (callback && /^[a-zA-Z0-9_$.]+$/.test(callback)) {
+      return ContentService.createTextOutput(callback + '(' + JSON.stringify(errPayload) + ')')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return jsonResponse(errPayload);
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    const payload = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const metaSheet = ensureMetaSheet(ss);
+    const action = payload.action;
+
+    if (action === 'addItem') {
+      const sheet = ensureStoreSheet(ss, metaSheet, payload.store);
+      const item = payload.item;
+      sheet.appendRow([
+        String(item.id),
+        String(item.name || ''),
+        String(item.qty || ''),
+        String(item.note || ''),
+        Boolean(item.checked)
+      ]);
+    } else if (action === 'toggleItem') {
+      const sheet = ensureStoreSheet(ss, metaSheet, payload.store);
+      const rowIdx = findRowById(sheet, payload.id);
+      if (rowIdx > 1) {
+        sheet.getRange(rowIdx, 5).setValue(Boolean(payload.checked));
+      }
+    } else if (action === 'updateItem') {
+      const sheet = ensureStoreSheet(ss, metaSheet, payload.store);
+      const item = payload.item;
+      const rowIdx = findRowById(sheet, item.id);
+      if (rowIdx > 1) {
+        sheet.getRange(rowIdx, 2, 1, 3).setValues([[
+          String(item.name || ''),
+          String(item.qty || ''),
+          String(item.note || '')
+        ]]);
+      }
+    } else if (action === 'deleteItem') {
+      const sheet = ensureStoreSheet(ss, metaSheet, payload.store);
+      const rowIdx = findRowById(sheet, payload.id);
+      if (rowIdx > 1) {
+        sheet.deleteRow(rowIdx);
+      }
+    } else if (action === 'clearCompleted') {
+      const sheet = ensureStoreSheet(ss, metaSheet, payload.store);
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        const values = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+        for (let i = values.length - 1; i >= 0; i--) {
+          if (values[i][4] === true || String(values[i][4]).toUpperCase() === 'TRUE') {
+            sheet.deleteRow(i + 2);
+          }
+        }
+      }
+    } else if (action === 'addStore') {
+      const s = payload.store;
+      ensureStoreSheet(ss, metaSheet, s.name, s.color, s.icon);
+    } else if (action === 'deleteStore') {
+      const storeName = String(payload.store || '').trim();
+      const targetSheet = ss.getSheetByName(storeName);
+      if (targetSheet && ss.getSheets().length > 1) {
+        ss.deleteSheet(targetSheet);
+      }
+      const metaRow = findRowById(metaSheet, storeName);
+      if (metaRow > 1) {
+        metaSheet.deleteRow(metaRow);
+      }
+    }
+
+    const stores = getAllStoresWithItems(ss, metaSheet);
+    return jsonResponse({ status: 'ok', stores: stores });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ensureMetaSheet(ss) {
+  let meta = ss.getSheetByName('_Winkels_Instellingen');
+  if (!meta) {
+    meta = ss.insertSheet('_Winkels_Instellingen');
+    meta.appendRow(['Winkel', 'Kleur', 'Icoon']);
+    meta.getRange(1, 1, 1, 3).setFontWeight('bold');
+    DEFAULT_STORES.forEach(function(st) {
+      meta.appendRow([st.name, st.color, st.icon]);
+      ensureStoreSheet(ss, meta, st.name, st.color, st.icon);
+    });
+    const defaultSheet1 = ss.getSheetByName('Blad1') || ss.getSheetByName('Sheet1');
+    if (defaultSheet1 && ss.getSheets().length > 1) {
+      ss.deleteSheet(defaultSheet1);
+    }
+  }
+  return meta;
+}
+
+function ensureStoreSheet(ss, metaSheet, storeName, color, icon) {
+  const cleanName = String(storeName).trim();
+  let sheet = ss.getSheetByName(cleanName);
+  if (!sheet) {
+    sheet = ss.insertSheet(cleanName);
+    sheet.appendRow(HEADERS);
+    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+  }
+  const metaRow = findRowById(metaSheet, cleanName);
+  if (metaRow === -1) {
+    metaSheet.appendRow([cleanName, color || '#2563EB', icon || 'store']);
+  }
+  return sheet;
+}
+
+function getAllStoresWithItems(ss, metaSheet) {
+  const metaLast = metaSheet.getLastRow();
+  const metaMap = {};
+  const orderedNames = [];
+
+  if (metaLast > 1) {
+    const metaValues = metaSheet.getRange(2, 1, metaLast - 1, 3).getValues();
+    metaValues.forEach(function(row) {
+      const name = String(row[0] || '').trim();
+      if (name) {
+        metaMap[name] = { color: row[1] || '#2563EB', icon: row[2] || 'store' };
+        orderedNames.push(name);
+      }
+    });
+  }
+
+  ss.getSheets().forEach(function(sh) {
+    const name = sh.getName();
+    if (name !== '_Winkels_Instellingen' && orderedNames.indexOf(name) === -1) {
+      orderedNames.push(name);
+      metaMap[name] = { color: '#2563EB', icon: 'store' };
+    }
+  });
+
+  return orderedNames.map(function(name) {
+    const sh = ss.getSheetByName(name);
+    const items = [];
+    if (sh && sh.getLastRow() > 1) {
+      const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+      rows.forEach(function(r) {
+        if (r[0] || r[1]) {
+          items.push({
+            id: String(r[0]),
+            name: String(r[1] || ''),
+            qty: String(r[2] || ''),
+            note: String(r[3] || ''),
+            checked: r[4] === true || String(r[4]).toUpperCase() === 'TRUE'
+          });
+        }
+      });
+    }
+    const info = metaMap[name] || { color: '#2563EB', icon: 'store' };
+    return {
+      name: name,
+      color: info.color,
+      icon: info.icon,
+      items: items
+    };
+  });
+}
+
+function findRowById(sheet, idVal) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(idVal)) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+        // --- 3. VEILIGE STORAGE MET IN-MEMORY FALLBACK ---
+        const memoryStorage = {};
+
+        function safeGetItem(key) {
+            try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                    const val = window.localStorage.getItem(key);
+                    if (val !== null) {
+                        memoryStorage[key] = val;
+                        return val;
+                    }
+                }
+            } catch (e) {
+                // Fallback naar geheugen bij afgeschermde browseromgeving
+            }
+            return memoryStorage[key] || null;
+        }
+
+        function safeSetItem(key, value) {
+            memoryStorage[key] = value;
+            try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                    window.localStorage.setItem(key, value);
+                }
+            } catch (e) {
+                // Negeer StorageError
+            }
+        }
+
+        function safeRemoveItem(key) {
+            delete memoryStorage[key];
+            try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                    window.localStorage.removeItem(key);
+                }
+            } catch (e) {
+                // Negeer StorageError
+            }
+        }
+
+        // --- 4. APPLICATIE STATE ---
+        let apiUrl = '';
+        let storesState = JSON.parse(JSON.stringify(DEFAULT_STORES));
+        let activeStoreName = null;
+        let isEditStoresMode = false;
+        let selectedNewColor = STORE_COLORS[0];
+        let selectedNewIcon = STORE_ICONS[0];
+        let confirmCallback = null;
+        let pollingInterval = null;
+        let isSyncing = false;
+        let pendingMutations = 0;
+
+        // --- 5. INITIALISATIE & QUERY PARAMETER (?api=...) ---
+        function bootApp() {
+            // Controleer of ?api=... in de URL staat (deellink van partner)
+        // --- 6. GOOGLE SHEETS API COMMUNICATIE (JSONP + FETCH FALLBACK) ---
+        function requestSheetsViaJsonp(baseUrl, timeoutMs = 10000) {
+            return new Promise((resolve, reject) => {
+                const callbackName = '__sheetsCb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+                const script = document.createElement('script');
+                let settled = false;
+
+                const cleanup = () => {
+                    if (timer) clearTimeout(timer);
+                    try {
+                        delete window[callbackName];
+                    } catch (e) {
+                        window[callbackName] = undefined;
+                    }
+                    if (script && script.parentNode) {
+                        script.parentNode.removeChild(script);
+                    }
+                };
+
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new Error('Time-out bij verbinden met Google Sheets'));
+                }, timeoutMs);
+
+                window[callbackName] = function(data) {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    resolve(data);
+                };
+
+                script.onerror = function() {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new Error('Kon Google Apps Script niet laden via script-tag'));
+                };
+
+                const separator = baseUrl.includes('?') ? '&' : '?';
+                script.src = `${baseUrl}${separator}action=getAll&callback=${encodeURIComponent(callbackName)}&t=${Date.now()}`;
+                document.body.appendChild(script);
+            });
+        }
+
+        async function fetchSheetsData(targetUrl) {
+            try {
+                const data = await requestSheetsViaJsonp(targetUrl);
+                if (data && data.status === 'ok' && Array.isArray(data.stores)) {
+                    return data;
+                }
+            } catch (jsonpErr) {
+                // Val terug op standaard fetch indien JSONP wordt geblokkeerd
+            }
+
+            const separator = targetUrl.includes('?') ? '&' : '?';
+            const response = await fetch(`${targetUrl}${separator}action=getAll&t=${Date.now()}`, {
+                method: 'GET',
+                redirect: 'follow'
+            });
+            return await response.json();
+        }
+
+        async function fetchAllFromSheets(showSpinner = false) {
+            if (!apiUrl || pendingMutations > 0) return;
+            if (isSyncing) return;
+
+            isSyncing = true;
+            if (showSpinner) {
+                setSyncStatus('syncing', 'Synchroniseren...');
+                spinRefreshIcons(true);
+            }
+
+            try {
+                const data = await fetchSheetsData(apiUrl);
+
+                if (data && data.status === 'ok' && Array.isArray(data.stores)) {
+                    // Alleen overschrijven als er tijdens het ophalen geen nieuwe lokale wijziging is gestart
+                    if (pendingMutations === 0) {
+                        storesState = mergeWithDefaultMeta(data.stores);
+                        saveCache();
+                        refreshCurrentView();
+                    }
+                    setSyncStatus('connected', 'Verbonden met Google Sheets');
+                } else {
+                    throw new Error(data && data.message ? data.message : 'Ongeldig antwoord van script');
+                }
+            } catch (err) {
+                console.error('Fout bij ophalen uit Google Sheets:', err);
+                setSyncStatus('offline', 'Verbindingsfout met Sheets');
+            } finally {
+                isSyncing = false;
+                spinRefreshIcons(false);
+            }
+        }
+
+        async function postActionToSheets(payload) {
+            if (!apiUrl) return;
+            pendingMutations++;
+            setSyncStatus('syncing', 'Synchroniseren...');
+
+            try {
+                await fetch(apiUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    redirect: 'follow',
+                    headers: {
+                        'Content-Type': 'text/plain;charset=utf-8'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                // Haal de actuele sheet-staat op na een korte verwerkingstijd
+                setTimeout(() => {
+                    if (pendingMutations === 0) {
+                        fetchAllFromSheets(false);
+                    }
+                }, 900);
+
+                setSyncStatus('connected', 'Verbonden met Google Sheets');
+            } catch (err) {
+                console.error('Fout bij opslaan in Google Sheets:', err);
+                setSyncStatus('offline', 'Fout bij synchroniseren');
+                showToast('Kon niet opslaan in Google Sheets');
+            } finally {
+                pendingMutations = Math.max(0, pendingMutations - 1);
+            }
+        }
+
+        function startPolling() {
+            stopPolling();
+            pollingInterval = setInterval(() => {
+                if (!apiUrl) return;
+                // Pauzeer verversen terwijl gebruiker typt of een modal open staat
+                const activeTag = document.activeElement ? document.activeElement.tagName : '';
+                if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+                if (isAnyModalOpen()) return;
+
+                fetchAllFromSheets(false);
+            }, 8000);
+        }
+
+        function stopPolling() {
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+            }
+        }
+
+        function isAnyModalOpen() {
+            const modals = ['setup-modal', 'store-modal', 'edit-item-modal', 'share-modal', 'confirm-modal'];
+            return modals.some(id => !document.getElementById(id).classList.contains('hidden'));
+        }
+
+        window.manualRefresh = function() {
+            if (!apiUrl) {
+                openSetupModal();
+                return;
+            }
+            fetchAllFromSheets(true);
+            showToast('Lijstjes ververst!');
+        };
+
+        function spinRefreshIcons(spinning) {
+            const icons = [document.getElementById('refresh-icon'), document.getElementById('store-refresh-icon')];
+            icons.forEach(el => {
+                if (!el) return;
+                if (spinning) el.classList.add('animate-spin');
+                else el.classList.remove('animate-spin');
+            });
+        }
+
+        function updateConnectionUI() {
+            const promptBanner = document.getElementById('setup-prompt-banner');
+            const shareLinkBox = document.getElementById('share-link-box');
+            if (apiUrl) {
+                promptBanner.classList.add('hidden');
+                if (shareLinkBox) shareLinkBox.classList.remove('hidden');
+                setSyncStatus('connected', 'Verbonden met Google Sheets');
+            } else {
+                promptBanner.classList.remove('hidden');
+                if (shareLinkBox) shareLinkBox.classList.add('hidden');
+                setSyncStatus('offline', 'Offline / Nog niet gekoppeld');
+            }
+        }
+
+        function setSyncStatus(mode, text) {
+            const badge = document.getElementById('sync-status-badge');
+            const dot = document.getElementById('sync-status-dot');
+            const label = document.getElementById('sync-status-text');
+            if (!badge || !dot || !label) return;
+
+            label.textContent = text;
+            if (mode === 'connected') {
+                badge.className = 'inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full max-w-full';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+            } else if (mode === 'syncing') {
+                badge.className = 'inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full max-w-full';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full max-w-full';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+            }
+        }
+
+        function refreshCurrentView() {
+            if (activeStoreName) {
+                const exists = storesState.some(s => s.name === activeStoreName);
+                if (!exists) {
+                    navigateHome();
+                } else {
+                    renderStoreHeader();
+                    renderStoreItems();
+                }
+            } else {
+                renderHome();
+            }
+        }
+
+        // --- 7. SETUP WIZARD MODAL (GOOGLE SHEETS KOPPELEN) ---
+        window.openSetupModal = function() {
+            const input = document.getElementById('sheets-url-input');
+            const feedback = document.getElementById('setup-test-feedback');
+            input.value = apiUrl || '';
+            feedback.classList.add('hidden');
+            updateConnectionUI();
+            document.getElementById('setup-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeSetupModal = function() {
+            document.getElementById('setup-modal').classList.add('hidden');
+        };
+
+        window.copyAppsScriptCode = function() {
+            copyToClipboard(APPS_SCRIPT_CODE, 'Apps Script code gekopieerd!');
+        };
+
+        window.handleSaveApiUrl = async function(e) {
+            e.preventDefault();
+            const input = document.getElementById('sheets-url-input');
+            const feedback = document.getElementById('setup-test-feedback');
+            const btn = document.getElementById('test-save-btn');
+            const candidateUrl = input.value.trim();
+
+            if (!candidateUrl.startsWith('https://script.google.com/')) {
+                feedback.className = 'text-xs font-semibold p-3 rounded-xl bg-rose-50 text-rose-700 border border-rose-200';
+                feedback.textContent = 'Gebruik een geldige Google Apps Script Web-app URL (begint met https://script.google.com/...).';
+                feedback.classList.remove('hidden');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span>Verbinding testen...</span>';
+            feedback.classList.add('hidden');
+
+            try {
+                const data = await fetchSheetsData(candidateUrl);
+
+                if (data && data.status === 'ok' && Array.isArray(data.stores)) {
+                    apiUrl = candidateUrl;
+                    safeSetItem(STORAGE_KEY_API, apiUrl);
+                    storesState = mergeWithDefaultMeta(data.stores);
+                    saveCache();
+                    updateConnectionUI();
+                    refreshCurrentView();
+                    startPolling();
+
+                    feedback.className = 'text-xs font-semibold p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200';
+                    feedback.textContent = 'Gelukt! Verbonden met Google Sheets en tabbladen geladen.';
+                    feedback.classList.remove('hidden');
+                    showToast('Verbonden met Google Sheets!');
+                } else {
+                    throw new Error('Onverwacht antwoord van Google Sheets');
+                }
+            } catch (err) {
+                console.error('Test mislukt:', err);
+                feedback.className = 'text-xs font-semibold p-3 rounded-xl bg-rose-50 text-rose-700 border border-rose-200';
+                feedback.textContent = 'Verbinding mislukt. Controleer of je de bijgewerkte Apps Script-code hebt opgeslagen, een Nieuwe implementatie als Web-app hebt gemaakt en toegang op "Iedereen" hebt gezet.';
+                feedback.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i data-lucide="check-circle" class="w-4 h-4"></i><span>Test & Opslaan</span>';
+                lucide.createIcons();
+            }
+        };
+
+        window.disconnectGoogleSheets = function() {
+            apiUrl = '';
+            safeRemoveItem(STORAGE_KEY_API);
+            stopPolling();
+            updateConnectionUI();
+            document.getElementById('sheets-url-input').value = '';
+            document.getElementById('setup-test-feedback').classList.add('hidden');
+            showToast('Google Sheets ontkoppeld');
+        };
+
+        window.copyShareableAppLink = function() {
+            if (!apiUrl) {
+                showToast('Koppel eerst jouw Google Sheets URL');
+                openSetupModal();
+                return;
+            }
+            const baseUrl = window.location.origin + window.location.pathname;
+            const shareUrl = `${baseUrl}?api=${encodeURIComponent(apiUrl)}`;
+            copyToClipboard(shareUrl, 'Deellink gekopieerd! Plak hem in WhatsApp.');
+        };
+
+        // --- 8. LANDINGSPAGINA RENDERING ---
+        function renderHome() {
+            const grid = document.getElementById('stores-grid');
+            const summaryEl = document.getElementById('total-summary');
+            const editBtn = document.getElementById('toggle-edit-stores');
+
+            let totalOpen = 0;
+            storesState.forEach(s => {
+                totalOpen += (s.items || []).filter(i => !i.checked).length;
+            });
+
+            if (totalOpen === 0) {
+                summaryEl.textContent = 'Alle boodschappen zijn gehaald!';
+            } else if (totalOpen === 1) {
+                summaryEl.textContent = 'Nog 1 boodschap op je lijstjes';
+            } else {
+                summaryEl.textContent = `Nog ${totalOpen} boodschappen verdeeld over je winkels`;
+            }
+
+            editBtn.textContent = isEditStoresMode ? 'Klaar' : 'Winkels beheren';
+            editBtn.className = isEditStoresMode 
+                ? 'text-xs font-bold text-white bg-slate-800 px-3 py-1.5 rounded-xl active:scale-95 transition-all'
+                : 'text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-xl bg-blue-50 active:scale-95 transition-all';
+
+            grid.innerHTML = '';
+
+            storesState.forEach((store) => {
+                const openCount = (store.items || []).filter(item => !item.checked).length;
+                const badgeText = openCount === 0 ? 'Leeg' : (openCount === 1 ? '1 item' : `${openCount} items`);
+                const isAH = store.name.toLowerCase() === 'albert heijn';
+                
+                const card = document.createElement('div');
+                card.className = `relative bg-white rounded-3xl p-4 shadow-xs border border-slate-100 transition-all duration-200 flex flex-col justify-between min-h-[142px] ${isEditStoresMode ? 'ring-2 ring-slate-200' : 'hover:shadow-md active:scale-[0.97] cursor-pointer'}`;
+                
+                if (!isEditStoresMode) {
+                    card.onclick = () => openStore(store.name);
+                }
+
+                const iconContent = isAH 
+                    ? `<span class="font-black text-xl tracking-tighter">ah</span>` 
+                    : `<i data-lucide="${store.icon || 'store'}" class="w-6 h-6"></i>`;
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-1">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-xs shrink-0" style="background-color: ${store.color}">
+                            ${iconContent}
+                        </div>
+                        
+                        ${isEditStoresMode ? `
+                            ${!store.isDefault ? `
+                                <button onclick="confirmDeleteStore(event, '${escapeAttr(store.name)}')" aria-label="Verwijder ${escapeHtml(store.name)}" class="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl active:scale-90 transition-all">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            ` : `
+                                <span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-400">Standaard</span>
+                            `}
+                        ` : `
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${openCount > 0 ? 'text-white shadow-xs' : 'bg-slate-100 text-slate-400'}" style="${openCount > 0 ? `background-color: ${store.color}` : ''}">
+                                ${badgeText}
+                            </span>
+                        `}
+                    </div>
+
+                    <div class="mt-4">
+                        <h3 class="font-extrabold text-slate-900 text-base leading-tight truncate">${escapeHtml(store.name)}</h3>
+                        <p class="text-xs font-medium mt-0.5 truncate ${openCount > 0 ? 'text-slate-600' : 'text-slate-400'}">
+                            ${isEditStoresMode ? (store.isDefault ? 'Vaste winkel' : 'Tik prullenbak om te wissen') : (openCount > 0 ? 'Tik om lijst te openen' : 'Geen boodschappen')}
+                        </p>
+                    </div>
+                `;
+
+                grid.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        window.toggleEditStoresMode = function() {
+            isEditStoresMode = !isEditStoresMode;
+            renderHome();
+        };
+
+        // --- 9. NAVIGATIE TUSSEN SCHERMEN ---
+        window.openStore = function(storeName) {
+            activeStoreName = storeName;
+            renderStoreHeader();
+
+            document.getElementById('home-view').classList.add('hidden');
+            const storeView = document.getElementById('store-view');
+            storeView.classList.remove('hidden');
+            storeView.classList.add('flex', 'animate-fade-in');
+
+            renderStoreItems();
+            lucide.createIcons();
+            window.scrollTo(0, 0);
+        };
+
+        function renderStoreHeader() {
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+
+            const header = document.getElementById('store-header');
+            const submitBtn = document.getElementById('add-item-submit-btn');
+            header.style.backgroundColor = store.color;
+            submitBtn.style.backgroundColor = store.color;
+
+            document.getElementById('store-header-title').textContent = store.name;
+            const iconBox = document.getElementById('store-header-icon');
+            const isAH = store.name.toLowerCase() === 'albert heijn';
+            iconBox.innerHTML = isAH 
+                ? `<span class="font-black text-2xl tracking-tighter">ah</span>` 
+                : `<i data-lucide="${store.icon || 'store'}" class="w-7 h-7"></i>`;
+        }
+
+        window.navigateHome = function() {
+            activeStoreName = null;
+            document.getElementById('store-view').classList.add('hidden');
+            document.getElementById('store-view').classList.remove('flex');
+            document.getElementById('home-view').classList.remove('hidden');
+            
+            document.getElementById('extra-inputs').classList.add('hidden');
+            renderHome();
+            window.scrollTo(0, 0);
+        };
+
+        // --- 10. BOODSCHAPPENLIJST CRUD (OPTIMISTIC UI + GOOGLE SHEETS) ---
+        function renderStoreItems() {
+            if (!activeStoreName) return;
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+
+            const storeItems = store.items || [];
+            const todoItems = storeItems.filter(item => !item.checked);
+            const completedItems = storeItems.filter(item => item.checked);
+
+            document.getElementById('todo-badge').textContent = todoItems.length;
+            document.getElementById('completed-count').textContent = completedItems.length;
+            
+            const subtitle = document.getElementById('store-header-subtitle');
+            if (todoItems.length === 0) {
+                subtitle.textContent = 'Alles afgevinkt!';
+            } else if (todoItems.length === 1) {
+                subtitle.textContent = '1 boodschap te halen';
+            } else {
+                subtitle.textContent = `${todoItems.length} boodschappen te halen`;
+            }
+
+            const todoListEl = document.getElementById('todo-list');
+            const emptyStateEl = document.getElementById('empty-todo-state');
+            todoListEl.innerHTML = '';
+
+            if (todoItems.length === 0) {
+                emptyStateEl.classList.remove('hidden');
+            } else {
+                emptyStateEl.classList.add('hidden');
+                todoItems.forEach(item => {
+                    todoListEl.appendChild(createItemElement(item, false));
+                });
+            }
+
+            const completedSection = document.getElementById('completed-section');
+            const completedListEl = document.getElementById('completed-list');
+            completedListEl.innerHTML = '';
+
+            if (completedItems.length > 0) {
+                completedSection.classList.remove('hidden');
+                completedItems.forEach(item => {
+                    completedListEl.appendChild(createItemElement(item, true));
+                });
+            } else {
+                completedSection.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        function createItemElement(item, isCompleted) {
+            const store = storesState.find(s => s.name === activeStoreName);
+            const accentColor = store ? store.color : '#2563EB';
+
+            const row = document.createElement('div');
+            row.className = `group bg-white rounded-2xl p-3.5 shadow-xs border border-slate-100 flex items-center justify-between gap-2 transition-all active:scale-[0.99] cursor-pointer select-none ${isCompleted ? 'bg-slate-50/80' : 'hover:border-slate-200'}`;
+            row.onclick = () => toggleItemComplete(item.id, !item.checked);
+
+            const hasDetails = (item.qty && item.qty.trim() !== '') || (item.note && item.note.trim() !== '');
+
+            row.innerHTML = `
+                <div class="flex items-center gap-3.5 flex-1 min-w-0">
+                    <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all ${isCompleted ? 'text-white' : 'border-2 border-slate-300 bg-slate-50'}" style="${isCompleted ? `background-color: ${accentColor}` : ''}">
+                        ${isCompleted ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
+                    </div>
+
+                    <div class="flex-1 min-w-0">
+                        <div class="font-semibold text-base truncate transition-all ${isCompleted ? 'line-through text-slate-400' : 'text-slate-800'}">
+                            ${escapeHtml(item.name)}
+                        </div>
+                        ${hasDetails ? `
+                            <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                ${item.qty ? `<span class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(item.qty)}</span>` : ''}
+                                ${item.note ? `<span class="text-xs text-slate-500 truncate">${escapeHtml(item.note)}</span>` : ''}
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openEditItemModal(event, '${escapeAttr(item.id)}')" aria-label="Product bewerken" class="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="deleteSingleItem(event, '${escapeAttr(item.id)}')" aria-label="Product verwijderen" class="p-2.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-colors">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `;
+
+            return row;
+        }
+
+        window.toggleExtraInputs = function() {
+            const extra = document.getElementById('extra-inputs');
+            extra.classList.toggle('hidden');
+            if (!extra.classList.contains('hidden')) {
+                document.getElementById('item-qty-input').focus();
+            }
+        };
+
+        window.handleAddItem = function(e) {
+            e.preventDefault();
+            if (!activeStoreName) return;
+
+            const nameInput = document.getElementById('item-name-input');
+            const qtyInput = document.getElementById('item-qty-input');
+            const noteInput = document.getElementById('item-note-input');
+
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            const qty = qtyInput.value.trim();
+            const note = noteInput.value.trim();
+
+            nameInput.value = '';
+            qtyInput.value = '';
+            noteInput.value = '';
+            nameInput.focus();
+
+            const newItem = {
+                id: 'item-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                name: name,
+                qty: qty,
+                note: note,
+                checked: false
+            };
+
+            // Optimistische UI-update
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (store) {
+                store.items.unshift(newItem);
+                saveCache();
+                renderStoreItems();
+            }
+
+            postActionToSheets({
+                action: 'addItem',
+                store: activeStoreName,
+                item: newItem
+            });
+        };
+
+        window.toggleItemComplete = function(itemId, newStatus) {
+            if (!activeStoreName) return;
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+
+            const item = store.items.find(i => String(i.id) === String(itemId));
+            if (item) {
+                item.checked = newStatus;
+                saveCache();
+                renderStoreItems();
+            }
+
+            postActionToSheets({
+                action: 'toggleItem',
+                store: activeStoreName,
+                id: itemId,
+                checked: newStatus
+            });
+        };
+
+        window.deleteSingleItem = function(e, itemId) {
+            e.stopPropagation();
+            if (!activeStoreName) return;
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+
+            store.items = store.items.filter(i => String(i.id) !== String(itemId));
+            saveCache();
+            renderStoreItems();
+
+            postActionToSheets({
+                action: 'deleteItem',
+                store: activeStoreName,
+                id: itemId
+            });
+        };
+
+        window.clearCompletedItems = function() {
+            if (!activeStoreName) return;
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+
+            const hadCompleted = store.items.some(i => i.checked);
+            if (!hadCompleted) return;
+
+            store.items = store.items.filter(i => !i.checked);
+            saveCache();
+            renderStoreItems();
+            showToast('Afgevinkte items gewist!');
+
+            postActionToSheets({
+                action: 'clearCompleted',
+                store: activeStoreName
+            });
+        };
+
+        // Product bewerken modal
+        window.openEditItemModal = function(e, itemId) {
+            e.stopPropagation();
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+            const item = store.items.find(i => String(i.id) === String(itemId));
+            if (!item) return;
+
+            document.getElementById('edit-item-id').value = item.id;
+            document.getElementById('edit-item-name').value = item.name;
+            document.getElementById('edit-item-qty').value = item.qty || '';
+            document.getElementById('edit-item-note').value = item.note || '';
+            document.getElementById('edit-item-modal').classList.remove('hidden');
+        };
+
+        window.closeEditItemModal = function() {
+            document.getElementById('edit-item-modal').classList.add('hidden');
+        };
+
+        window.handleUpdateItem = function(e) {
+            e.preventDefault();
+            if (!activeStoreName) return;
+
+            const itemId = document.getElementById('edit-item-id').value;
+            const name = document.getElementById('edit-item-name').value.trim();
+            const qty = document.getElementById('edit-item-qty').value.trim();
+            const note = document.getElementById('edit-item-note').value.trim();
+
+            if (!name) return;
+            closeEditItemModal();
+
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (store) {
+                const item = store.items.find(i => String(i.id) === String(itemId));
+                if (item) {
+                    item.name = name;
+                    item.qty = qty;
+                    item.note = note;
+                    saveCache();
+                    renderStoreItems();
+                    showToast('Product bijgewerkt!');
+                }
+            }
+
+            postActionToSheets({
+                action: 'updateItem',
+                store: activeStoreName,
+                item: { id: itemId, name, qty, note }
+            });
+        };
+
+        // --- 11. WINKELS TOEVOEGEN & VERWIJDEREN ---
+        function initStoreModalPickers() {
+            const colorGrid = document.getElementById('color-picker-grid');
+            const iconGrid = document.getElementById('icon-picker-grid');
+
+            colorGrid.innerHTML = '';
+            STORE_COLORS.forEach(color => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-full aspect-square rounded-2xl flex items-center justify-center transition-transform active:scale-90 ${selectedNewColor === color ? 'ring-4 ring-offset-2 ring-slate-800 scale-105' : ''}`;
+                btn.style.backgroundColor = color;
+                btn.onclick = () => {
+                    selectedNewColor = color;
+                    initStoreModalPickers();
+                };
+                if (selectedNewColor === color) {
+                    btn.innerHTML = '<i data-lucide="check" class="w-5 h-5 text-white stroke-[3]"></i>';
+                }
+                colorGrid.appendChild(btn);
+            });
+
+            iconGrid.innerHTML = '';
+            STORE_ICONS.forEach(icon => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isSelected = selectedNewIcon === icon;
+                btn.className = `w-full aspect-square rounded-2xl flex items-center justify-center border transition-all active:scale-90 ${isSelected ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`;
+                btn.onclick = () => {
+                    selectedNewIcon = icon;
+                    initStoreModalPickers();
+                };
+                btn.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i>`;
+                iconGrid.appendChild(btn);
+            });
+
+            lucide.createIcons();
+        }
+
+        window.openStoreModal = function() {
+            document.getElementById('store-name-input').value = '';
+            selectedNewColor = STORE_COLORS[Math.floor(Math.random() * STORE_COLORS.length)];
+            selectedNewIcon = STORE_ICONS[0];
+            initStoreModalPickers();
+            document.getElementById('store-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('store-name-input').focus(), 100);
+        };
+
+        window.closeStoreModal = function() {
+            document.getElementById('store-modal').classList.add('hidden');
+        };
+
+        window.handleSaveStore = function(e) {
+            e.preventDefault();
+            const rawName = document.getElementById('store-name-input').value.trim();
+            if (!rawName) return;
+
+            const alreadyExists = storesState.some(s => s.name.toLowerCase() === rawName.toLowerCase());
+            if (alreadyExists) {
+                showToast('Deze winkel bestaat al!');
+                return;
+            }
+
+            closeStoreModal();
+
+            const newStore = {
+                name: rawName,
+                color: selectedNewColor,
+                icon: selectedNewIcon,
+                isDefault: false,
+                items: []
+            };
+
+            storesState.push(newStore);
+            saveCache();
+            isEditStoresMode = false;
+            renderHome();
+            showToast(`${rawName} toegevoegd!`);
+
+            postActionToSheets({
+                action: 'addStore',
+                store: {
+                    name: newStore.name,
+                    color: newStore.color,
+                    icon: newStore.icon
+                }
+            });
+        };
+
+        window.confirmDeleteStore = function(e, storeName) {
+            e.stopPropagation();
+            const store = storesState.find(s => s.name === storeName);
+            if (!store || store.isDefault) return;
+
+            openConfirmModal(
+                `${store.name} verwijderen?`,
+                `De winkel "${store.name}" en het bijbehorende tabblad in Google Sheets worden verwijderd.`,
+                () => {
+                    storesState = storesState.filter(s => s.name !== storeName);
+                    saveCache();
+                    isEditStoresMode = false;
+                    renderHome();
+                    showToast(`${store.name} verwijderd`);
+
+                    postActionToSheets({
+                        action: 'deleteStore',
+                        store: storeName
+                    });
+                }
+            );
+        };
+
+        // --- 12. DELEN MODAL & WHATSAPP EXPORT ---
+        window.openShareModal = function() {
+            document.getElementById('share-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeShareModal = function() {
+            document.getElementById('share-modal').classList.add('hidden');
+        };
+
+        window.shareStoreList = function() {
+            if (!activeStoreName) return;
+            const store = storesState.find(s => s.name === activeStoreName);
+            if (!store) return;
+
+            const openItems = (store.items || []).filter(i => !i.checked);
+            if (openItems.length === 0) {
+                showToast('Geen openstaande boodschappen om te delen');
+                return;
+            }
+
+            let text = `🛒 *Boodschappen ${store.name}:*\n`;
+            openItems.forEach(item => {
+                const qtyStr = item.qty ? ` (${item.qty})` : '';
+                const noteStr = item.note ? ` - ${item.note}` : '';
+                text += `• ${item.name}${qtyStr}${noteStr}\n`;
+            });
+
+            copyToClipboard(text.trim(), `Lijstje voor ${store.name} gekopieerd!`);
+        };
+
+        window.shareAllLists = function() {
+            let text = `🛒 *Mijn Boodschappenlijstjes:*\n\n`;
+            let hasAny = false;
+
+            storesState.forEach(store => {
+                const storeOpen = (store.items || []).filter(i => !i.checked);
+                if (storeOpen.length > 0) {
+                    hasAny = true;
+                    text += `*${store.name}*\n`;
+                    storeOpen.forEach(item => {
+                        const qtyStr = item.qty ? ` (${item.qty})` : '';
+                        const noteStr = item.note ? ` - ${item.note}` : '';
+                        text += `• ${item.name}${qtyStr}${noteStr}\n`;
+                    });
+                    text += `\n`;
+                }
+            });
+
+            if (!hasAny) {
+                showToast('Je hebt geen openstaande boodschappen');
+                return;
+            }
+
+            copyToClipboard(text.trim(), 'Alle lijstjes gekopieerd voor WhatsApp!');
+            closeShareModal();
+        };
+
+        function copyToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('Kopiëren mislukt');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // --- 13. MODALS & HELPERS ---
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            
+            const actionBtn = document.getElementById('confirm-action-btn');
+            actionBtn.onclick = () => {
+                if (confirmCallback) confirmCallback();
+                closeConfirmModal();
+            };
+
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        window.closeConfirmModal = function() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        };
+
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2600);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = String(text || '');
+            return div.innerHTML;
+        }
+
+        function escapeAttr(text) {
+            return String(text || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        }
+
+        // Start de applicatie direct zodra de DOM gereed is
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootApp);
+        } else {
+            bootApp();
+        }
+    </script>
+</body>
+</html>
